@@ -1,268 +1,97 @@
 # Ask Your Notes
 
-Ask questions about meeting notes saved in the browser. Answers come from
-UnoRouter, but every figure and date in them is checked against the notes (or a
-fetched Wikipedia fact) first. An invented figure or date is replaced with the
-note's own sentence; a name that is not in the sources is flagged under the
-answer.
+Ask questions about meeting notes and open the passages behind each answer. The local reader works without an API key. Optional model answers are checked against retrieved evidence before display. See [the answer check](CLAIM.md) and its limits below.
 
-![First load: notes on the left, the question on the right, the answer below it](docs/screenshot.png)
+![Ask Your Notes with the example library, note picker and suggested questions](docs/screenshot.png)
 
-[![verify](https://github.com/Salar-prog/Ask-Your-Notes/actions/workflows/verify.yml/badge.svg)](https://github.com/Salar-prog/Ask-Your-Notes/actions/workflows/verify.yml)
+[View the mobile layout](docs/mobile.png)
 
-The one-sentence claim is in [CLAIM.md](CLAIM.md). `node verify.mjs` proves it
-offline, with no key and no network.
+[![verify](https://github.com/salar-prog/ask-your-notes/actions/workflows/verify.yml/badge.svg)](https://github.com/salar-prog/ask-your-notes/actions/workflows/verify.yml)
 
-## Run
+## Run locally
 
-Node 24, no install, no build.
+Use Node.js 24. The source app and the offline checks have no package dependencies.
 
-```bash
-cp .env.example .env    # UNOROUTER_API_KEY and UNOROUTER_MODEL
-node serve.mjs          # http://127.0.0.1:8080
+```sh
+node serve.mjs
+# Open http://127.0.0.1:8080
 ```
 
-The key stays on the server. `serve.mjs` reads `.env` (gitignored) or the
-environment, injects the `Authorization` header, pins `UNOROUTER_MODEL` for those
-server-key requests, and answers `GET /api/config` with `{ key: true, model }` —
-never the key. When it reports a key the page defaults to **server** config: the
-base URL, model and key fields are hidden and calls go to `/proxy` with no key at
-all.
+Choose a suggested question to try one of the five examples. Remove the examples from **Settings → Remove samples** at any time. Existing libraries keep their contents, including an empty library.
 
-The **Config source** toggle in **UnoRouter config** switches to **this browser**.
-Type a base URL, model, and key; the page sends them and ignores the server key.
-A request that carries its own key keeps its own model, even through `/proxy`; the
-server only pins the model when it supplies the key. The values stay in
-`localStorage` and go only to the base URL you typed — the local proxy, another
-proxy, or a CORS-enabled OpenAI-compatible endpoint. Keep the default
-`http://localhost:8080/proxy` to send the key only to this machine.
-The **Debug** panel below the config shows the source, the key's location, the
-base URL and model in use, the note count, and the last answer.
+- **New note** saves a title and text. Click a title to edit or delete the note. Select **Ask this note** to limit the next answer to that source.
+- **Add transcript** accepts one speaker line per row. Choose **Summarize** in the editor or select a transcript or **All transcripts** in the question box. Type a question first to focus a summary.
+- Enter submits a question. Shift + Enter adds a line. Ctrl + K or ⌘ + K opens note search.
+- **History** keeps the latest 40 questions and answers in this browser. Editing or removing a source removes related entries. Use **Clear history** to remove the rest.
+- **Settings → Export notes** saves a plain JSON backup, including transcripts. **Import notes** adds records from an exported backup up to 8 MiB, skips identical title, kind and text combinations, and keeps existing notes. Protect backups as carefully as the original notes.
 
-The server also keeps the free-tier limits from becoming a retry loop: a `429`
-from UnoRouter starts a cooldown for that model and later requests get a local
-`429` with `error.code: "local_cooldown"` and `Retry-After` until it expires.
-Identical requests (same model and messages) are cached for 10 minutes and
-answered with `X-Cache: hit`. Upstream calls time out after 25 seconds. It binds
-`127.0.0.1` by default because it holds the key; set `HOST` to change that.
+## Optional model configuration
 
-No key? The local reader still answers from the saved notes. That is the
-fallback, not a degraded mode: the notes are the source either way. Free models
-allow about one request per minute; the UI does not retry in a loop. If the model
-is busy (`429`/`503`) the local reader answers and the status line shows the
-fallback reason.
+Copy `.env.example` to `.env` for the Node server. Existing environment variables take precedence. Restart after changing them. Never put provider keys in the web assets.
 
-Find a model your key can use:
+| Variable             | Default                        | Use                                                                                            |
+| -------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `HOST`, `PORT`       | `127.0.0.1`, `8080`            | Node listen address and port                                                                   |
+| `UNOROUTER_API_KEY`  | unset                          | Server-held provider key                                                                       |
+| `UNOROUTER_MODEL`    | `gpt-oss-120b:free`            | Model pinned for server-funded calls. Choose one enabled for your account.                     |
+| `UNOROUTER_BASE_URL` | `https://api.unorouter.com/v1` | Trusted OpenAI-compatible API root. The legacy `UPSTREAM` variable is also supported.          |
+| `APP_ACCESS_TOKEN`   | unset                          | Private access token for server-funded calls. Required on Netlify and every non-loopback bind. |
 
-```bash
-curl https://api.unorouter.com/v1/models \
-  -H "Authorization: Bearer $UNOROUTER_API_KEY"
+The reader selector in the top bar opens Settings.
+
+- **Local reader** ranks text in the browser. No model request is made.
+- **Server key** uses the same-origin proxy. A loopback-only server with a provider key defaults to this mode unless the user has chosen another reader. If an access token is configured, select Server key and enter the token. Use a high-entropy random token distinct from the provider key. Share it only with trusted users who may spend the provider budget.
+- **My API key** accepts a model and a key. Keep `/proxy` to send these through the app server to its configured provider. For a direct connection, enter a trusted HTTPS API root that permits CORS from this origin. The browser sends the key and selected text to that destination. Changing the endpoint clears the key field.
+
+Keys and access tokens entered in Settings are held in page memory and forgotten on reload. The app removes the legacy browser key from its previous configuration record when it loads. The optional **Wikipedia** control sends a capitalized topic from a question to English Wikipedia and displays a separate excerpt when available. New libraries default to lookup off.
+
+## Evidence and limitations
+
+The reader ranks sentences by distinct content words shared with the question. It selects up to five sentences and requires at least half the question's content words in the best match. Without enough evidence or a live fact, it abstains without a model call. The local reader quotes the best match and looks for opposing statements. Keyword matching can miss synonyms, paraphrases and multi-step questions.
+
+Model requests include the question, matching passages with their note dates and an optional live fact. Summaries use the first 40 nonempty lines from selected transcripts. The local summary quotes up to three lines. Model summaries request line references such as `[2]`. Invalid line references are discarded. Missing references trigger a warning.
+
+The app checks numeric literals, common currency and scale markers, and recognized date phrases against the evidence. Unsupported figures or dates trigger a local fallback. Unrecognized names and incomplete comparisons can trigger warnings. These checks are heuristics. They cannot establish relationships, verify quotations, recognize every date or unit, or prove that each claim follows from a cited passage. Reformatting a valid figure can cause a false rejection. Check important facts against the linked source.
+
+Notes, transcripts and history use unencrypted, origin-specific browser storage. There is no account or device sync. Clearing site data deletes these records. Choose a stable HTTPS origin and export backups before moving to a different host or port. When storage is unavailable, the app warns that work is temporary.
+
+## Build and deploy
+
+```sh
+npm ci
+npm run build
+npm start
 ```
 
-## Troubleshooting
+The production server uses `dist/`. Only browser assets are published. Node reads the server code and configuration separately. For deployment without development packages, copy `dist/`, `server/` and `serve.mjs` and run `node serve.mjs --production` on Node 24.
 
-**Open `http://localhost:8080`, not the `index.html` file.** A page opened as
-`file://` cannot call the proxy, and Firefox logs a `file:///` security error.
+- **Node** — terminate TLS at a trusted reverse proxy, preserve the public Host header, set `HOST=0.0.0.0` for a network-facing process, and set `APP_ACCESS_TOKEN` before enabling the server key. Keep the Node listener private to the proxy. Probe `GET /api/config` for health and reader availability. Its JSON contains `key` and `requiresToken` flags and the model name.
+- **Netlify** — the included configuration builds `dist/` and maps the API paths to `netlify/functions/api.mjs`. Set the provider variables and access token in the Functions environment. Scope secrets to trusted deployments. The server key is disabled without an access token.
+- **Static hosting** — publish `dist/` for the local reader and direct, CORS-enabled providers. The server key and same-origin proxy require Node or the Netlify function. Apply the generated `_headers` policy on hosts that do not consume it automatically.
 
-**`empty response (finish_reason: length)`** means the model returned `200` but
-spent the whole `max_tokens` budget on reasoning and had no text left. Reasoning
-tokens share the budget. Use a non-reasoning free model (for example
-`google/gemma-4-31b-it:free`) or one with a larger budget. `openrouter/free`
-picks a free model at random, and most current free models reason by default, so
-it is the common way to hit this.
+The proxy accepts JSON POSTs at `/proxy/chat/completions` and `/proxy`. It caps requests at 64 KiB, responses at 256 KiB, output at 400 tokens and provider calls at 25 seconds. It accepts up to 30 requests per client per minute and eight concurrent provider calls per process. A provider 429 starts a credential-and-model cooldown. Identical authorized calls can reuse up to 20 cached answers for ten minutes. Errors fall back to local reading. No automatic retries are sent.
 
-**A `403` from `/proxy/chat/completions` is UnoRouter's status, not the local
-server's.** Restart `serve.mjs` after updating it and read the terminal; the
-proxy prints the upstream body. The usual causes:
+These limits and caches are in process memory and reset on restart or serverless cold start. Node uses the peer address, so callers behind a proxy may share a limit. Netlify uses the function context IP. A shared access token is appropriate for a trusted group. Before allowing untrusted users to spend a shared key, add individual authentication, enforce quotas at the edge and configure provider spend limits. Avoid recording request bodies, authorization headers or access tokens in proxy logs.
 
-- The key is the account **access token** from Settings, not the **API key**
-  from the Tokens page. API keys start with `sk-`; access tokens are 29–32
-  characters and cannot send completions.
-- The model is not allowed for that key. `GET /v1/models` lists exactly what it
-  can use.
-- The model is not free. Its name must end in `:free`, or the key needs balance.
-- The key has an IP allowlist that does not include the machine running
-  `serve.mjs`.
+## Development and checks
 
-Check the key directly:
-
-```bash
-curl https://api.unorouter.com/v1/models \
-  -H "Authorization: Bearer $UNOROUTER_API_KEY"
+```sh
+npm ci
+npx playwright install chromium
+npm run verify
 ```
 
-`401` means missing/invalid/expired key; `403` means the key is valid but not
-allowed to do this; `429` means wait for `Retry-After`; `503` with
-`get_channel_failed` means the free providers are busy.
+Use `CHROMIUM_PATH` for a custom executable. A system Chromium at `/usr/bin/chromium` is supported if no bundled browser is installed.
 
-## What it does
+| Command            | Purpose                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------ |
+| `npm run dev`      | Run the source server with Node watch mode                                           |
+| `node verify.mjs`  | Check the original reader, transcript and proxy behavior offline                     |
+| `npm test`         | Run the offline checks and unit and integration tests with mock providers            |
+| `npm run lint`     | Check ESLint rules and Prettier formatting                                           |
+| `npm run format`   | Apply Prettier                                                                       |
+| `npm run build`    | Bundle and minify browser modules and CSS, copy assets and generate security headers |
+| `npm run test:e2e` | Test the production build with Playwright, Chromium and axe                          |
+| `npm run verify`   | Lint, test, build and run the browser suite                                          |
 
-1. Save a note (date-stamped, free text). Notes live in this browser under
-   `notes-qa.notes.v1`.
-2. Ask a question. `retrieve()` ranks the note sentences by how many of the
-   question's content words they carry and keeps the top 5. Those sentences —
-   not every note — go to the model, together with the question. The same
-   sentences are the local reader's evidence, so the two paths see the same
-   notes. A capitalised entity in the question is fetched from Wikipedia first.
-3. If the best sentence matches less than half of the question's content words,
-   the page answers `Not in your notes` instead of guessing. With no evidence
-   and no live fact, it does not spend a model request at all.
-4. If the evidence takes two sides of a contrast the question asks about (for
-   example "do I like X or Y" where the note likes X and dislikes Y), both
-   sentences are returned. If the model reports only one side anyway, the answer
-   is shown with a `one side only` warning.
-5. The answer is displayed with its source:
-   - `UnoRouter` — the model answered.
-   - `local reader` — no key, an API error, or a blocked figure/date.
-   - `fallback: HTTP 400: …` — the provider's own error message after a rejected
-     request, so a bad model ID or key is visible instead of a bare status.
-   - `unsupported figure blocked` / `unsupported date blocked` — the model
-     cited a number or date absent from the notes/live fact, so its answer was
-     replaced with the note sentence.
-   - `names not in notes: …` — the answer is kept, but a capitalised name was
-     not found in the sources (amber border). It may still be right; the app
-     only says what it cannot confirm.
-6. Every answer shows how many notes were read, the evidence sentences, the
-   live fact if one was fetched, and any name it could not confirm.
-7. Paste a transcript in the Notes panel and press **Add transcript** — one
-   speaker line per row. **Summarise** sends up to 40 numbered lines to the
-   model and asks for at most three bullets, each ending with the line numbers
-   it came from (`[2][5]`). The cited lines are shown under the summary. A
-   figure or date in a summary is checked against the transcript exactly like a
-   note answer; citation markers are removed before that check, so `[1]` is not
-   read as the figure 1. A citation number outside the transcript is ignored,
-   and a summary with no valid citations says `no segment citations`.
-
-The prompt restricts the model to the notes and the live fact, but the prompt
-is not the guarantee. The guarantee is the check on the text:
-`unsupportedNumbers()` and `unsupportedDates()` extract every figure and date
-phrase and require each to exist in the sources. `unknownNames()` does the same
-for capitalised names, but only warns: a name can be correct general knowledge
-the notes never mention.
-
-## Verify
-
-```bash
-node verify.mjs
-```
-
-The gate boots the real page script under `harness.mjs`, mocks both the
-Wikipedia call and the chat call, and checks:
-
-- the local reader returns the note's `$2.3B`;
-- the prompt carries the matching sentence, not an unrelated note, and never
-  the API key;
-- `$9.9B` is rejected and replaced with `$2.3B`;
-- a grounded `$2.3B` answer passes;
-- an invented date (`March 2025` against a note saying `Q3 2025`) is blocked
-  even though its digits appear in the note;
-- a name absent from the notes is flagged weak, not blocked;
-- a name from the note is not flagged;
-- a number that exists only in the fetched live fact is allowed;
-- a two-sided note answers with both sides;
-- an unrelated question abstains without calling the model;
-- a one-sided model answer to a contrast question is flagged;
-- a transcript is stored separately from a note;
-- a grounded summary passes and cites its segments;
-- a summary with an invented date is blocked;
-- the local reader summarises and ranks transcript lines, and abstains on an
-  unrelated question;
-- a citation outside the transcript is ignored;
-- summarising with no transcript says so;
-- `/api/config` reports that a key exists without returning it;
-- the server key answers a keyless request and pins the model and token cap;
-- a client key through the proxy keeps its own model;
-- an upstream `429` becomes a local cooldown with one upstream call, not two;
-- an identical request is served from cache;
-- `.env` is not served by the static file route;
-- the page hides its key fields and sends no key when the server has one;
-- a rejected request shows the provider's own message, not just the status;
-- a `200` with no text names the model and `finish_reason`;
-- the config toggle forces this browser's fields back on and ignores the server key.
-
-No network and no API key are needed for the gate.
-
-## Files
-
-- `index.html` — the whole app: one page, one `<script>` block, no build.
-- `verify.mjs` — the gate; every check drives the real page script.
-- `harness.mjs` — the stub DOM that lets Node run that script.
-- `serve.mjs` — static server, `/proxy`, server-side key, cache, cooldown.
-- `CLAIM.md` — the one sentence the gate proves.
-
-## Hosting
-
-`index.html` is static, but UnoRouter sends no CORS headers, so a browser cannot
-call it directly. `serve.mjs` exists for that one job: hold the key and add the
-proxy. A host that only serves files cannot demo the UnoRouter path.
-
-- **GitHub Pages** serves `index.html`, but `/api/config` and `/proxy` return
-  404, so the page stays in **this browser** mode. That is usable with a
-  CORS-enabled OpenAI-compatible endpoint (OpenRouter is one) and the local
-  reader. The server-held key and the UnoRouter call are not available.
-- **Netlify or Vercel free tier** can serve the page and run one function that
-  calls `createHandler` from `serve.mjs`, with `UNOROUTER_API_KEY` and
-  `UNOROUTER_MODEL` as environment variables. The cache and cooldown live in
-  that process's memory, so they reset when the instance does.
-
-Either free tier is enough. The app makes one request per minute by design,
-caches identical requests for 10 minutes, and ships a single small page. Vercel
-Hobby gives 300 s per function and 100 deploys a day. Netlify's free plan is 300
-credits a month and a production deploy costs 15 of them, so frequent pushes use
-it up first. No deploy config is committed yet.
-
-## Limits (read this before trusting it)
-
-- **Not full fact-checking.** Figures and dates are blocked; names are only
-  warned about. A relationship ("X owns Y"), a quotation, or a paraphrase can
-  still be wrong with no figure, date, or new name in it.
-- **Names are heuristic.** Only capitalised words after the first word of each
-  sentence are checked: the first word is skipped because every sentence starts
-  with a capital, so a name invented at the start of a sentence is missed.
-  Matching is by word, so `Corp` in the notes does not cover `Corporation`.
-- **Dates by words, not calendar.** A date passes when all of its words and
-  numbers appear in the sources, so `12 March 2026` and `March 12, 2026` agree.
-  A month name that is also an ordinary word (`may`) can hide an invented
-  month.
-- **Literal figures.** A correct figure rewritten in another form
-  (`$2.3B` → `2,300,000,000`) is rejected, because the gate compares numeric
-  values, not units or formatting. The prompt asks the model to copy figures
-  exactly.
-- **Keyword retrieval.** `retrieve()` scores sentences by word overlap — no
-  stemming, embeddings, or synonyms. A question phrased with different words
-  from the note will abstain (`Not in your notes`) even when the answer is
-  there. Good for direct questions, weak for multi-hop ("who reported the figure
-  the CFO mentioned?").
-- **Half-match threshold.** A sentence must share at least half of the
-  question's content words. That is what makes abstention possible, but it is a
-  blunt cut: a long question about a short sentence can miss.
-- **Two-sided detection is a small word list.** `like`/`dislike`,
-  `agree`/`disagree`, and a few synonyms. "I prefer X" vs "X is fine" is not
-  detected as a contradiction; the note still answers, but the one-side warning
-  may not fire.
-- **Summaries truncate.** Only the first 40 transcript lines are sent, so a long
-  meeting is summarised from its opening. Add a second transcript for later
-  parts, or raise `SEGMENTS` (and the token budget) when needed.
-- **Citations are a prompt contract.** The model is asked to end each bullet
-  with `[n]`. If it ignores that, the answer is still shown but marked
-  `no segment citations`; the app does not guess which line was meant.
-- **One browser.** Notes and transcripts are in `localStorage`; there is no
-  account, server storage, or sync. Clearing site data clears them.
-- **The proxy is a demo server.** The cache and cooldown live in one process's
-  memory: restarting forgets them, and each process has its own. The cache is
-  keyed by model and messages, so a changed note set is a fresh request. There
-  is no user auth: anyone who can reach the port can ask through the server key,
-  which is why it binds `127.0.0.1` by default.
-- **The key is only as private as the mode.** With `UNOROUTER_API_KEY` on the
-  server it never reaches the browser. Without it the page keeps the key in
-  `localStorage` and sends it through the local proxy: fine for a local demo,
-  not for a shared deployment.
-- **Wikipedia only.** The live lookup is one REST call for a capitalised entity
-  in the question. It is not a web search and it does not fetch arbitrary URLs.
-- **Light visual QA only.** The verifier proves the script runs and the logic
-  holds; it does not prove the layout. This design was checked with headless
-  Chrome screenshots at 1440px and 390px, empty and answered. Firefox, Safari,
-  and a real keyboard or screen-reader pass were not run.
-
-`harness.mjs`, `serve.mjs`, and the page structure started from a small
-MIT-licensed static-page template.
+The browser modules are in `public/lib/`. The shared API and header policy are in `server/`. Run `node scripts/assets.mjs` after changing the Lucide icon list or updating fonts. Inter, Newsreader and Lucide are self-hosted. Their licenses are included in `public/assets/`.

@@ -1,7 +1,10 @@
-# Node
 node_modules/
 *.log
 .env
-
-# OS
+.env.*
+!.env.example
 .DS_Store
+dist/
+playwright-report/
+test-results/
+.netlify/

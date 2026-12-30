@@ -1,15 +1,23 @@
 name: verify
 
-on:
-  push:
-  pull_request:
+on: [push, pull_request]
+
+permissions:
+  contents: read
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node verify.mjs
+          cache: npm
+      - run: npm ci
+      - run: node scripts/assets.mjs && git diff --exit-code -- public/assets
+      - run: npx playwright install --with-deps chromium
+      - run: npm run verify
