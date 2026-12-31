@@ -12,3 +12,4 @@ test-results/
 # Friend-provided deploy packages (not tracked)
 /ask-your-notes-embarko.zip
 /files.zip
+/embarko-deploy.zip
