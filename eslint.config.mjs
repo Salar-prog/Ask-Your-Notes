@@ -1,7 +1,7 @@
 import js from "@eslint/js";
 import globals from "globals";
 export default [
-  { ignores: ["dist/**", "playwright-report/**", "test-results/**"] },
+  { ignores: ["dist/**", "embarko/**", "playwright-report/**", "test-results/**"] },
   js.configs.recommended,
   { files: ["**/*.mjs"], ignores: ["public/**"], languageOptions: { globals: globals.node } },
   { files: ["public/**/*.mjs"], languageOptions: { globals: globals.browser } },
