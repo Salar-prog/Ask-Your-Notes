@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ask Your Notes</title>
+    <meta
+      name="description"
+      content="Ask questions about your meeting notes and transcripts. Check answers against the original sources."
+    />
+    <link rel="icon" href="./assets/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <aside id="sidebar" aria-label="Notes library">
+      <div class="brand-row">
+        <button id="home" class="brand">
+          <img src="./assets/mark.svg" width="35" height="35" alt="" />Ask Your Notes
+        </button>
+        <button class="icon-button" id="collapse" aria-label="Close sidebar" title="Close sidebar">
+          <i data-icon="panel-left"></i>
+        </button>
+      </div>
+      <button class="primary" id="new-note"><i data-icon="plus"></i>New note</button>
+      <label class="search">
+        <i data-icon="search"></i
+        ><input
+          type="search"
+          id="search"
+          placeholder="Search notes"
+          aria-label="Search notes"
+          autocomplete="off"
+        /><kbd id="shortcut">Ctrl K</kbd>
+      </label>
+      <div class="library-heading">
+        <h2>My notes <span id="count"></span></h2>
+        <label class="choice sort" title="Sort notes"
+          ><i id="sort-icon" data-icon="arrow-down-wide-narrow"></i>
+          <select id="sort" aria-label="Sort notes">
+            <option value="recent">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="title">Title A–Z</option>
+          </select>
+        </label>
+      </div>
+      <div id="notes"></div>
+      <div class="sidebar-actions">
+        <button id="add-transcript"><i data-icon="audio-lines"></i>Add transcript</button>
+        <button id="settings-button"><i data-icon="settings"></i>Settings</button>
+      </div>
+    </aside>
+    <div id="backdrop" hidden></div>
+    <main>
+      <header>
+        <button
+          id="expand"
+          class="icon-button"
+          aria-label="Open sidebar"
+          title="Open sidebar"
+          aria-controls="sidebar"
+        >
+          <i data-icon="panel-left"></i>
+        </button>
+        <nav aria-label="Workspace">
+          <button id="ask-tab" aria-current="page"><i data-icon="message-circle"></i>Ask</button>
+          <button id="history-tab"><i data-icon="history"></i>History</button>
+        </nav>
+        <button id="reader" title="Reader settings">
+          <span class="status-dot"></span><span id="reader-name">Local reader</span
+          ><i data-icon="chevron-down"></i>
+        </button>
+        <span class="separator"></span>
+        <button id="help-button" class="icon-button" title="Help" aria-label="Help">
+          <i data-icon="circle-help"></i>
+        </button>
+      </header>
+      <div id="storage-error" class="warning" role="alert" hidden></div>
+      <div id="scroll">
+        <section id="workspace" aria-label="Ask your notes">
+          <div class="center">
+            <section id="intro">
+              <img class="illustration" alt="" width="250" height="121" src="./assets/notes.svg" />
+              <h1>Ask your <em>notes</em></h1>
+              <p>Get answers from your notes and transcripts, with sources.</p>
+            </section>
+            <section id="result" hidden aria-labelledby="asked">
+              <div class="result-actions">
+                <button class="text-button" id="reset"><i data-icon="plus"></i>New question</button>
+                <button class="icon-button" id="copy" title="Copy answer" aria-label="Copy answer">
+                  <i data-icon="copy"></i>
+                </button>
+              </div>
+              <h1 id="asked" tabindex="-1"></h1>
+              <p id="answer-meta"></p>
+              <div id="answer" aria-live="polite"></div>
+              <p id="answer-warning" class="warning" hidden></p>
+              <section id="sources" hidden>
+                <h2>Sources</h2>
+                <div id="evidence"></div>
+              </section>
+            </section>
+            <form id="composer">
+              <textarea
+                id="question"
+                rows="2"
+                aria-label="Question"
+                placeholder="Ask a question about your notes…"
+                maxlength="2000"
+              ></textarea>
+              <div class="toolbar">
+                <label class="choice scope" title="Choose which notes to ask">
+                  <i data-icon="layers"></i><span id="scope-name">All notes</span
+                  ><i data-icon="chevron-down"></i>
+                  <select id="scope" aria-label="Choose notes"></select>
+                </label>
+                <label
+                  class="live"
+                  title="Include a Wikipedia lookup for a named topic in your question"
+                >
+                  <input type="checkbox" id="live-enabled" /><i data-icon="globe"></i>Wikipedia
+                </label>
+                <button type="button" id="summarize" class="secondary" hidden>
+                  <i data-icon="sparkles"></i>Summarize
+                </button>
+                <button
+                  type="submit"
+                  id="ask"
+                  class="primary"
+                  aria-label="Ask question"
+                  title="Ask question (Enter)"
+                >
+                  <i data-icon="arrow-up"></i>
+                </button>
+              </div>
+            </form>
+            <div id="suggestions"></div>
+          </div>
+        </section>
+        <section id="history" hidden>
+          <div class="row">
+            <h1>History</h1>
+            <button class="text-button" id="clear-history">Clear history</button>
+          </div>
+          <div id="history-list"></div>
+        </section>
+      </div>
+      <footer>
+        <i data-icon="lock-keyhole"></i><span id="privacy">Your notes are stored in this browser</span>
+      </footer>
+    </main>
+    <dialog id="editor" aria-labelledby="editor-title">
+      <form id="note-form">
+        <div class="row">
+          <h2 id="editor-title">New note</h2>
+          <button type="button" class="icon-button close" aria-label="Close">
+            <i data-icon="x"></i>
+          </button>
+        </div>
+        <div class="kind-picker">
+          <label
+            ><input name="kind" value="note" id="kind-note" type="radio" checked /><i
+              data-icon="file-text"
+            ></i
+            >Note</label
+          >
+          <label
+            ><input name="kind" value="transcript" id="kind-transcript" type="radio" /><i
+              data-icon="audio-lines"
+            ></i
+            >Transcript</label
+          >
+        </div>
+        <label class="field"
+          >Title<input id="note-title" maxlength="100" placeholder="Untitled note" autocomplete="off"
+        /></label>
+        <label class="field"
+          ><span id="body-label">Note</span
+          ><textarea
+            id="note-input"
+            required
+            rows="9"
+            placeholder="Write or paste your notes…"
+            autofocus
+          ></textarea>
+        </label>
+        <p id="example-hint" class="hint" hidden>
+          This is a sample. Saving your edits makes it your own.
+        </p>
+        <p id="editor-error" class="warning" role="alert" hidden></p>
+        <div class="actions">
+          <button
+            type="button"
+            id="delete-note"
+            class="danger icon-button"
+            title="Delete note"
+            aria-label="Delete note"
+          >
+            <i data-icon="trash-2"></i>
+          </button>
+          <button type="button" id="ask-note" class="secondary">Ask this note</button>
+          <button type="button" id="summary-note" class="secondary">Summarize</button>
+          <button id="save-note" class="primary">Save note</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="settings" aria-labelledby="settings-title">
+      <form id="settings-form">
+        <div class="row">
+          <h2 id="settings-title">Settings</h2>
+          <button type="button" class="icon-button close" aria-label="Close">
+            <i data-icon="x"></i>
+          </button>
+        </div>
+        <label class="field"
+          >Answer with
+          <select id="mode">
+            <option value="local">Local reader</option>
+            <option value="server" id="server-option">Server key</option>
+            <option value="client">My API key</option>
+          </select>
+        </label>
+        <p class="hint" id="mode-help"></p>
+        <label id="token-field" class="field" hidden
+          >Server access token<input type="password" id="token" autocomplete="off"
+        /></label>
+        <div id="client-fields" hidden>
+          <label class="field"
+            >Base URL<input
+              type="text"
+              id="base"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="/proxy"
+          /></label>
+          <label class="field"
+            >Model<input type="text" id="model" autocomplete="off" spellcheck="false" maxlength="200"
+          /></label>
+          <label class="field"
+            >API key<input type="password" id="key" autocomplete="off" maxlength="1024"
+          /></label>
+        </div>
+        <p id="settings-error" class="warning" role="alert" hidden></p>
+        <button class="primary" id="save-settings">Save settings</button>
+      </form>
+      <section class="manage">
+        <h3>Browser data</h3>
+        <p class="hint">
+          Notes and history are saved on this device. Export your notes before clearing site data.
+        </p>
+        <div class="data-actions">
+          <button id="export" class="secondary"><i data-icon="download"></i>Export notes</button>
+          <button id="import" class="secondary"><i data-icon="upload"></i>Import notes</button>
+          <input type="file" id="backup" accept=".json,application/json" hidden />
+        </div>
+        <p id="import-status" class="hint" role="status" hidden></p>
+        <div class="data-actions">
+          <button id="remove-samples" class="text-button">Remove samples</button>
+          <button id="clear-notes" class="danger text-button">Delete all</button>
+        </div>
+      </section>
+      <details>
+        <summary>Diagnostics</summary>
+        <dl id="diagnostics"></dl>
+      </details>
+    </dialog>
+    <dialog id="help" aria-labelledby="help-title">
+      <div class="row">
+        <h2 id="help-title">Using Ask Your Notes</h2>
+        <button class="icon-button close" aria-label="Close"><i data-icon="x"></i></button>
+      </div>
+      <h3>Start with a note</h3>
+      <p>
+        Choose New note or Add transcript in the sidebar. Click a title to edit it. You can remove all
+        sample notes in Settings.
+      </p>
+      <h3>Ask and check</h3>
+      <p>
+        Choose All notes or a single source, then press Enter to ask. Use Shift + Enter for a new line.
+        The local reader finds matching words. Try the exact terms in your note.
+      </p>
+      <p>
+        Open a source to check the original. Model answers are screened for unsupported figures and
+        dates, but names and other details can still be wrong.
+      </p>
+      <h3>Summarize a transcript</h3>
+      <p>
+        Open a transcript and choose Summarize, or select transcripts in the question box. Only the first
+        40 lines are used. Add a question to focus the summary.
+      </p>
+      <h3>Privacy</h3>
+      <p>
+        The local reader works without an API key. Enabling Wikipedia sends a detected name to Wikipedia.
+        An enabled model receives your question and selected excerpts. History is saved in this browser.
+      </p>
+    </dialog>
+    <dialog id="confirmation" aria-labelledby="confirm-title">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-detail"></p>
+      <div class="actions">
+        <button class="secondary close" autofocus>Cancel</button
+        ><button id="confirm" class="primary"></button>
+      </div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <noscript>Enable JavaScript to use your notes.</noscript>
+  </body>
+</html>
